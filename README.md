@@ -46,7 +46,7 @@ Mở http://localhost:3000. Frontend và API được phục vụ cùng origin; 
 Cloudflare Workers chuyển request đến một Cloudflare Container chạy Express. Container giữ cách lưu tài khoản và metadata ở Supabase, cùng cách lưu video gốc trên GitHub. Dùng cùng cấu hình Supabase, repo video, nhánh, thư mục và khóa ký từ bản Render.
 
 1. Cần Node.js 22+, Docker đang chạy và tài khoản Cloudflare có Workers Paid. Chạy `npm ci` và `npx wrangler login`. Bật tên miền `workers.dev` cho tài khoản nếu chưa có.
-2. Tạo file `.dev.vars` từ cấu hình backend đang dùng. Điền `APP_ORIGIN=https://nth-video.<subdomain>.workers.dev` hoặc origin của tên miền riêng, bỏ dấu gạch chéo cuối. Bỏ `PORT` và `MAX_UPLOAD_MB` khỏi file này vì cấu hình Cloudflare đã đặt hai giá trị đó.
+2. Tạo file `.dev.vars` từ cấu hình backend đang dùng. Điền `APP_ORIGIN=https://nth.<subdomain>.workers.dev` hoặc origin của tên miền riêng, bỏ dấu gạch chéo cuối. Bỏ `PORT` và `MAX_UPLOAD_MB` khỏi file này vì cấu hình Cloudflare đã đặt hai giá trị đó.
 3. Chạy `npm run deploy:cloudflare -- --secrets-file .dev.vars`. File này chứa thông tin riêng tư và đã được loại khỏi Git lẫn Docker build.
 4. Thêm URL Cloudflare vào cấu hình URL trong Supabase Auth. Kiểm tra `/api/health`, đăng nhập, tải lên, tua video đã có và mở link chia sẻ bằng cửa sổ ẩn danh trước khi chuyển người dùng sang URL mới. Link chia sẻ có hostname Render vẫn cần hostname đó hoạt động.
 
@@ -54,7 +54,7 @@ Cấu hình Cloudflare giới hạn file tải lên ở 95 MiB để chừa ch�
 
 ### Deploy qua Cloudflare Workers Builds
 
-Nếu máy chưa có Docker, có thể để Cloudflare build ảnh container từ repository mã nguồn. Trong Workers & Pages, kết nối repository mã nguồn NTH và chọn nhánh chứa `Dockerfile` và `wrangler.toml`. Dùng tên Worker `nth-video` và deploy command `npm run deploy:cloudflare`. Thiết lập các biến runtime ở **Settings → Variables and Secrets**, gồm `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `GITHUB_FOLDER` và `MEDIA_SIGNING_SECRET`. Dùng loại Secret cho khóa backend và token. Sau đó chạy lại deployment nếu lần build đầu tiên đã bắt đầu trước khi thêm biến.
+Nếu máy chưa có Docker, có thể để Cloudflare build ảnh container từ repository mã nguồn. Trong Workers & Pages, kết nối repository mã nguồn NTH và chọn nhánh chứa `Dockerfile` và `wrangler.toml`. Dùng tên Worker `nth` và deploy command `npm run deploy:cloudflare`. Thiết lập các biến runtime ở **Settings → Variables and Secrets**, gồm `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `GITHUB_FOLDER` và `MEDIA_SIGNING_SECRET`. Dùng loại Secret cho khóa backend và token. Sau đó chạy lại deployment nếu lần build đầu tiên đã bắt đầu trước khi thêm biến.
 
 ### Deploy API và web lên Render
 1. Đẩy mã nguồn này vào repository mã nguồn của bạn.
