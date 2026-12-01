@@ -21,7 +21,7 @@ MAX_UPLOAD_MB = "2048"
 
 [[durable_objects.bindings]]
 name = "VIDEO_API"
-class_name = "VideoContainer"
+class_name = "VideoApi"
 
 [[durable_objects.bindings]]
 name = "GITHUB_REQUESTS"
@@ -34,3 +34,7 @@ new_sqlite_classes = ["VideoContainer"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["GitHubRequests"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["VideoApi"]

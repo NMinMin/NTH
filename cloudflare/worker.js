@@ -4,8 +4,11 @@ import {createServer} from 'node:http';
 import {createApp} from '../server/app.js';
 import {useGitHubTransport} from '../server/github.js';
 
+// Retain the previous class for existing migration history.
+export class VideoContainer extends DurableObject {}
+
 // Keep writes and folder deletion in one instance, including across concurrent requests.
-export class VideoContainer extends DurableObject {
+export class VideoApi extends DurableObject {
  constructor(ctx, env) {
   super(ctx, env);
   const github = env.GITHUB_REQUESTS.getByName('github');
