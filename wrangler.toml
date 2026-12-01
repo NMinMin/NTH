@@ -1,7 +1,7 @@
 name = "nth"
 main = "cloudflare/worker.js"
 compatibility_date = "2026-11-30"
-compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
 keep_vars = true

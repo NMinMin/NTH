@@ -29,11 +29,24 @@ export class VideoApi extends DurableObject {
 // Each GitHub operation runs as a separate internal subrequest so large
 // downloads and folder deletion stay within the Workers Free outbound limit.
 export class GitHubRequests extends DurableObject {
- fetch(request) {
+ async fetch(request) {
   if (new URL(request.url).origin !== 'https://api.github.com') {
    return new Response(null, {status:400});
   }
-  return fetch(request, {redirect:'error'});
+  const headers = new Headers(request.headers);
+  headers.set('User-Agent', 'NTH-Video');
+  // Pass redirect responses back as errors without forwarding credentials.
+  try {
+   const response = await fetch(request, {headers, redirect:'manual'});
+   if (!response.ok) {
+    console.error('GitHub storage HTTP', response.status, request.method,
+     response.headers.get('x-github-request-id'));
+   }
+   return response;
+  } catch (error) {
+   console.error('GitHub storage fetch failed', request.method, error.name);
+   throw error;
+  }
  }
 }
 
