@@ -4,6 +4,11 @@ import {createServer} from 'node:http';
 import {createApp} from '../server/app.js';
 import {useGitHubTransport} from '../server/github.js';
 
+const requiredBindings = [
+ 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
+ 'GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO', 'MEDIA_SIGNING_SECRET', 'APP_ORIGIN'
+];
+
 // Retain the previous class for existing migration history.
 export class VideoContainer extends DurableObject {}
 
@@ -36,12 +41,13 @@ export default {
  async fetch(request, env) {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/api/')) {
-   if (url.pathname === '/api/health') {
-    const required = ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
-     'GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO', 'MEDIA_SIGNING_SECRET', 'APP_ORIGIN'];
-    if (required.some(key => !env[key])) {
-     return Response.json({ok:false}, {status:503});
-    }
+   const missingBindings = requiredBindings.filter(key => !env[key]?.trim());
+   if (missingBindings.length) {
+    console.error('Missing Worker bindings:', missingBindings.join(', '));
+    const body = url.pathname === '/api/health'
+     ? {ok:false}
+     : {error:'Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.'};
+    return Response.json(body, {status:503, headers:{'Cache-Control':'no-store'}});
    }
    const headers = new Headers(request.headers);
    headers.delete('X-Forwarded-For');
