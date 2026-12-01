@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 // This fixture is loaded only by the API integration test.
 const realFetch=globalThis.fetch;
 const uid='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
@@ -75,7 +76,7 @@ globalThis.fetch=async(input,options={})=>{
    }
   }
   if(method==='PUT'&&url.pathname.includes('/contents/')){
-   const body=JSON.parse(options.body),buffer=Buffer.from(body.content,'base64'),sha='uploaded'+blobs.size;
+   const body=JSON.parse(options.body),buffer=Buffer.from(body.content,'base64'),sha=createHash('sha1').update('blob ' + buffer.length + '\0').update(buffer).digest('hex');
    trackedFiles.set(url.pathname.slice(contentsPrefix.length),sha);
    blobs.set(sha,buffer);return json({content:{sha}});
   }

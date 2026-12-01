@@ -1,22 +1,36 @@
 name = "nth"
 main = "cloudflare/worker.js"
 compatibility_date = "2026-11-30"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
+keep_vars = true
+
+[build]
+command = "node cloudflare/build-assets.js"
+watch_dir = "public"
+
+[assets]
+directory = "./.wrangler/assets"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/", "/index.html", "/watch", "/watch/*", "/watch.html"]
+html_handling = "none"
 
 [vars]
-MAX_UPLOAD_MB = "95"
-
-[[containers]]
-class_name = "VideoContainer"
-image = "./Dockerfile"
-instance_type = "basic"
-max_instances = 1
+MAX_UPLOAD_MB = "2048"
 
 [[durable_objects.bindings]]
-name = "VIDEO_CONTAINER"
+name = "VIDEO_API"
 class_name = "VideoContainer"
+
+[[durable_objects.bindings]]
+name = "GITHUB_REQUESTS"
+class_name = "GitHubRequests"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["VideoContainer"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GitHubRequests"]

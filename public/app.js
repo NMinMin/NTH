@@ -32,7 +32,10 @@ async function deleteFolder(item, button) {
  pendingFolderDeletes.add(item.id);
  button.disabled = true;
  try {
-  await api('/folders/' + item.id, {method:'DELETE'});
+  let result;
+  do {
+   result = await api('/folders/' + item.id, {method:'DELETE'});
+  } while (result.pending);
   library.folders = library.folders.filter(entry => entry.id !== item.id);
   library.videos = library.videos.filter(video => video.folder_id !== item.id);
   if (folder === item.id) selectFolder(null);
@@ -273,6 +276,31 @@ async function downloadVideo(v){const {url}=await api('/videos/'+v.id+'/link');c
 $('playerDownload').onclick=()=>downloadVideo(currentVideo).catch(fail);
 function metadata(file){return new Promise(resolve=>{const v=document.createElement('video');const url=URL.createObjectURL(file);const done=()=>{clearTimeout(timer);const data={width:v.videoWidth||'',height:v.videoHeight||'',duration:Number.isFinite(v.duration)?v.duration:''};v.removeAttribute('src');v.load();URL.revokeObjectURL(url);resolve(data)};const timer=setTimeout(done,5000);v.onloadedmetadata=done;v.onerror=done;v.preload='metadata';v.src=url})}
 function uploadOne(data,accessToken){return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST','/api/videos');xhr.setRequestHeader('Authorization','Bearer '+accessToken);xhr.upload.onprogress=e=>{if(e.lengthComputable){$('uploadProgress').value=e.loaded/e.total*100;if(e.loaded===e.total)$('uploadStatus').textContent='Đang lưu video…'}};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)resolve();else{let d;try{d=JSON.parse(xhr.responseText)}catch{}reject(new UserMessage(d?.error||'Tải lên thất bại. Vui lòng thử lại.'))}};xhr.onerror=()=>reject(new UserMessage('Mất kết nối. Kiểm tra thư viện trước khi tải lại.'));xhr.send(data)})}
+async function uploadInParts(file, mime, folderId, meta) {
+ const {id, chunkBytes} = await api('/uploads', {
+  method:'POST', body:JSON.stringify({...meta, fileName:file.name, mime, folderId:folderId || null, size:file.size})
+ });
+ for (let offset = 0, part = 0; offset < file.size; offset += chunkBytes, part++) {
+  const body = file.slice(offset, offset + chunkBytes);
+  for (let attempt = 0; ; attempt++) {
+   const access = await token();
+   let response;
+   try {
+    response = await fetch('/api/uploads/' + id + '/' + part, {
+     method:'PUT', headers:{Authorization:'Bearer ' + access, 'Content-Type':'application/octet-stream'}, body
+    });
+   } catch {}
+   if (response?.ok) break;
+   const retryable = !response || response.status === 409 || response.status === 429 || response.status >= 500;
+   if (!retryable || attempt >= 3) {
+    const detail = await response?.json().catch(() => null);
+    throw new UserMessage(detail?.error || 'Không thể lưu video. Vui lòng thử lại.');
+   }
+   await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
+  }
+  $('uploadProgress').value = (offset + body.size) / file.size * 100;
+ }
+}
 async function uploadFiles(files){
  if(busy)return toast('Vui lòng chờ lượt tải hiện tại hoàn tất.');if(!files.length)return;
  busy=true;$('uploadButton').disabled=true;$('uploadPanel').hidden=false;
@@ -283,12 +311,17 @@ async function uploadFiles(files){
   if(!['video/mp4','video/webm','video/quicktime','video/x-matroska'].includes(mime)){toast('Định dạng không hỗ trợ: '+file.name);continue}
   $('uploadStatus').textContent='Đang tải '+file.name;$('uploadProgress').value=0;
   const meta = await metadata(file);
-  const data = new FormData();
-  data.append('fileName', file.name);
-  if (targetFolder) data.append('folderId', targetFolder);
-  for (const [key, value] of Object.entries(meta)) data.append(key, value);
-  data.append('video', new Blob([file], {type:mime}), file.name);
-  try{await uploadOne(data,await token());success++}catch(e){toast(file.name+': '+messageFor(e, 'Tải lên thất bại. Vui lòng thử lại.'))}
+  try {
+   if (window.chunkUpload) await uploadInParts(file, mime, targetFolder, meta);
+   else {
+    const data = new FormData();
+    data.append('fileName', file.name);
+    if (targetFolder) data.append('folderId', targetFolder);
+    for (const [key, value] of Object.entries(meta)) data.append(key, value);
+    data.append('video', new Blob([file], {type:mime}), file.name);
+    await uploadOne(data, await token());
+   }
+   success++}catch(e){toast(file.name+': '+messageFor(e, 'Tải lên thất bại. Vui lòng thử lại.'))}
  }$('uploadStatus').textContent='Hoàn tất '+success+'/'+files.length+' video.';await load();
  }catch(e){fail(e)}finally{busy=false;$('uploadButton').disabled=false;$('fileInput').value=''}
 }
@@ -357,5 +390,5 @@ $('authForm').onsubmit = async event => {
 };
 $('logout').onclick=async()=>{if(busy)return toast('Vui lòng đợi tải lên hoàn tất.');const {error}=await sb.auth.signOut();if(error)fail(error)};
 async function showSession(s){if(session?.user.id!==s?.user.id)videoPlayback.clear();session=s;$('authView').hidden=!!s;$('appView').hidden=!s;if(s){$('accountEmail').textContent=s.user.email;await load()}else{library={folders:[],videos:[]};folder=null;$('playerDialog').close()}}
-(async()=>{try{const r=await fetch('/api/config');if(!r.ok)throw Error('Không thể kết nối. Vui lòng thử lại.');const config=await r.json();window.maxUploadMB=config.maxUploadMB;sb=window.supabase.createClient(config.supabaseUrl,config.supabaseKey);sb.auth.onAuthStateChange((event,s)=>{if(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT')setTimeout(()=>showSession(s).catch(fail),0)})}catch(e){$('authMessage').textContent='Không thể mở thư viện. Vui lòng thử lại.'}})();
+(async()=>{try{const r=await fetch('/api/config');if(!r.ok)throw Error('Không thể kết nối. Vui lòng thử lại.');const config=await r.json();window.maxUploadMB=config.maxUploadMB;window.chunkUpload=config.chunkUpload;sb=window.supabase.createClient(config.supabaseUrl,config.supabaseKey);sb.auth.onAuthStateChange((event,s)=>{if(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT')setTimeout(()=>showSession(s).catch(fail),0)})}catch(e){$('authMessage').textContent='Không thể mở thư viện. Vui lòng thử lại.'}})();
 

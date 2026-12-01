@@ -1,5 +1,5 @@
 # NTH Video
-Web quản lý video tiếng Việt, frontend HTML/CSS/JS và API Node.js/Express triển khai trên Render. Supabase Auth + Postgres lưu tài khoản và metadata. Video được lưu thành các file .part 20 MiB trong folder của repository GitHub riêng tư.
+Web quản lý video tiếng Việt, frontend HTML/CSS/JS và API Node.js/Express triển khai trên Cloudflare Workers. Supabase Auth + Postgres lưu tài khoản và metadata. Video được lưu thành các file .part 20 MiB trong folder của repository GitHub riêng tư.
 
 ## Tính năng
 - Đăng ký email/mật khẩu và vào thư viện ngay, đăng nhập, đăng xuất và làm mới phiên qua Supabase.
@@ -17,7 +17,7 @@ Web quản lý video tiếng Việt, frontend HTML/CSS/JS và API Node.js/Expres
 1. Mở SQL Editor trong project kqmvhtuhneklsgwfaeds, chạy toàn bộ supabase/schema.sql một lần.
    Nếu đã chạy schema cũ, chạy supabase/add-video-sharing.sql để chia sẻ video và supabase/add-folder-sharing.sql để chia sẻ thư mục. Chạy supabase/add-video-deletion.sql để bật xóa video và chạy bản mới nhất của supabase/add-folder-deletion.sql để thư mục chỉ được gỡ sau khi video bên trong đã được xóa.
 2. Authentication > Sign In / Providers: bật Email và Allow new users to sign up, tắt Confirm email để đăng ký xong vào thư viện ngay.
-3. Authentication > URL Configuration: đặt Site URL thành URL Render sau deploy và thêm URL đó trong Redirect URLs; local dùng http://localhost:3000.
+3. Authentication > URL Configuration: đặt Site URL thành URL Worker sau deploy và thêm URL đó trong Redirect URLs; local dùng http://localhost:3000.
 4. Settings > API keys: lấy backend secret key (sb_secret_...) hoặc legacy service_role key. Điền vào SUPABASE_SERVICE_ROLE_KEY, tuyệt đối không đưa vào frontend/Git.
 5. Publishable key và project URL bạn cung cấp đã có trong .env.example và render.yaml. Khóa public không thay thế được khóa backend để ghi metadata.
 
@@ -41,20 +41,19 @@ npm start
 ~~~
 Mở http://localhost:3000. Frontend và API được phục vụ cùng origin; không cần build frontend. .env không được commit.
 
-## 4. Deploy API và web lên Cloudflare
+## 4. Deploy lên Cloudflare Workers Free
 
-Cloudflare Workers chuyển request đến một Cloudflare Container chạy Express. Container giữ cách lưu tài khoản và metadata ở Supabase, cùng cách lưu video gốc trên GitHub. Dùng cùng cấu hình Supabase, repo video, nhánh, thư mục và khóa ký từ bản Render.
+Worker `nth` phục vụ giao diện và API. SQLite Durable Objects điều phối các thao tác ghi; Supabase và repo GitHub riêng tư tiếp tục lưu tài khoản, metadata và video gốc. Không cần Docker hoặc Workers Paid.
 
-1. Cần Node.js 22+, Docker đang chạy và tài khoản Cloudflare có Workers Paid. Chạy `npm ci` và `npx wrangler login`. Bật tên miền `workers.dev` cho tài khoản nếu chưa có.
-2. Tạo file `.dev.vars` từ cấu hình backend đang dùng. Điền `APP_ORIGIN=https://nth.<subdomain>.workers.dev` hoặc origin của tên miền riêng, bỏ dấu gạch chéo cuối. Bỏ `PORT` và `MAX_UPLOAD_MB` khỏi file này vì cấu hình Cloudflare đã đặt hai giá trị đó.
-3. Chạy `npm run deploy:cloudflare -- --secrets-file .dev.vars`. File này chứa thông tin riêng tư và đã được loại khỏi Git lẫn Docker build.
-4. Thêm URL Cloudflare vào cấu hình URL trong Supabase Auth. Kiểm tra `/api/health`, đăng nhập, tải lên, tua video đã có và mở link chia sẻ bằng cửa sổ ẩn danh trước khi chuyển người dùng sang URL mới. Link chia sẻ có hostname Render vẫn cần hostname đó hoạt động.
+1. Đẩy commit có `wrangler.toml` mới lên nhánh production đã liên kết với Worker `nth` trong Workers & Pages.
+2. Trong Settings → Build, đặt Build command là `npm ci`, Deploy command là `npm run deploy:cloudflare`, Root directory là `/`. Token deploy cần quyền ghi Worker và quyền phù hợp nếu bạn cấu hình route riêng. Bản Free không dùng quyền Containers.
+3. Trong Settings → Variables and Secrets, đặt `APP_ORIGIN` thành URL HTTPS thật của Worker, bỏ dấu / cuối. Dùng lại `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH` và `GITHUB_FOLDER`. Đặt `SUPABASE_SERVICE_ROLE_KEY`, `GITHUB_TOKEN` và `MEDIA_SIGNING_SECRET` dưới dạng Secret.
+4. Kiểm tra /api/health trên URL mới. Sau đó kiểm tra đăng nhập, tải video lên, phát/tua video cũ và mở link chia sẻ trong cửa sổ ẩn danh. Cập nhật Site URL và Redirect URLs trong Supabase Auth.
+5. Các link đã gửi với tên miền Render vẫn trỏ về tên miền cũ. Khi chuyển hẳn, sao chép lại link từ Worker `nth` để dùng hostname mới.
 
-Cấu hình Cloudflare giới hạn file tải lên ở 95 MiB để chừa chỗ cho dữ liệu multipart trong giới hạn 100 MB/request áp dụng cho zone Free hoặc Pro. Giới hạn này áp dụng khi tải lên. Người dùng vẫn có thể phát và tải xuống các video lớn đã lưu.
+Giao diện Worker tải lên từng phần 8 MiB, tối đa 2 GiB mỗi file. Tích hợp API bên ngoài dùng POST /api/uploads với JSON gồm fileName, mime, size và các metadata tùy chọn. Phản hồi có id và chunkBytes. Gửi từng phần liên tiếp từ chỉ số 0 bằng PUT /api/uploads/:id/:part với Content-Type application/octet-stream. Có thể gửi lại cùng một phần nếu kết nối bị gián đoạn. Phần cuối hoàn tất upload.
 
-### Deploy qua Cloudflare Workers Builds
-
-Nếu máy chưa có Docker, có thể để Cloudflare build ảnh container từ repository mã nguồn. Trong Workers & Pages, kết nối repository mã nguồn NTH và chọn nhánh chứa `Dockerfile` và `wrangler.toml`. Dùng tên Worker `nth` và deploy command `npm run deploy:cloudflare`. Thiết lập các biến runtime ở **Settings → Variables and Secrets**, gồm `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `GITHUB_FOLDER` và `MEDIA_SIGNING_SECRET`. Dùng loại Secret cho khóa backend và token. Sau đó chạy lại deployment nếu lần build đầu tiên đã bắt đầu trước khi thêm biến.
+Chạy thử cấu hình bằng `npx wrangler deploy --dry-run`. Để phát triển local, sao chép các biến backend sang `.dev.vars` hoặc `.env`, đặt APP_ORIGIN theo URL local, rồi chạy `npx wrangler dev`.
 
 ### Deploy API và web lên Render
 1. Đẩy mã nguồn này vào repository mã nguồn của bạn.

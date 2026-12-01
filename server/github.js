@@ -8,10 +8,15 @@ export class GitHubRequestError extends Error {
 }
 
 const base=()=>`https://api.github.com/repos/${process.env.GITHUB_OWNER}/${process.env.GITHUB_REPO}`;
+let transport = (...args) => fetch(...args);
+export function useGitHubTransport(fetcher) {
+ transport = fetcher;
+}
+
 export async function github(path, {allowMissing = false, stage = 'request', ...options} = {}) {
  let response;
  try {
-  response = await fetch(base() + path, {
+  response = await transport(base() + path, {
    ...options,
    headers:{
     Authorization:`Bearer ${process.env.GITHUB_TOKEN}`,
